@@ -58,6 +58,31 @@
   }, 20000);
   window.addEventListener('online', function(){ if (!selesai) app.src = ALAMAT_BUKU_KERJA; });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+
+  // ===== Tombol kembali HP (2026-12-01) =====
+  // Buku Kerja di dalam bingkai mencatat sendiri tiap pindah halaman, jadi tombol kembali mundur
+  // satu halaman di sana. Pengaman di sini hanya CADANGAN: kalau Buku Kerja versi lama (belum mengirim
+  // tanda 'bkRiwayat'), tombol kembali di halaman pertama tidak langsung menutup aplikasi.
+  let bkUrus = false, cadanganAktif = false, keluarAt = 0;
+  window.addEventListener('message', function(e){ if (e && e.data && e.data.bkRiwayat) bkUrus = true; });
+  function pesan(t){
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2d2c;color:#fff;border-radius:11px;padding:11px 16px;font:600 14px Tajawal,TajawalLocal,Arial,sans-serif;z-index:9;max-width:88vw;text-align:center';
+    d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 2300);
+  }
+  app.addEventListener('load', function(){
+    setTimeout(function(){
+      if (bkUrus || cadanganAktif) return;
+      cadanganAktif = true;
+      history.replaceState({ akar: 1 }, ''); history.pushState({ bk: 1 }, '');
+      window.addEventListener('popstate', function(e){
+        if (bkUrus) return;
+        if (e.state && e.state.bk) return;
+        if (Date.now() - keluarAt < 2500){ history.back(); return; }
+        keluarAt = Date.now(); history.pushState({ bk: 1 }, ''); pesan('Tekan kembali sekali lagi untuk keluar');
+      });
+    }, 15000);
+  });
 </script>
 </body>
 </html>
