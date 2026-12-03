@@ -59,29 +59,65 @@
   window.addEventListener('online', function(){ if (!selesai) app.src = ALAMAT_BUKU_KERJA; });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
 
-  // ===== Tombol kembali HP (2026-12-01) =====
-  // Buku Kerja di dalam bingkai mencatat sendiri tiap pindah halaman, jadi tombol kembali mundur
-  // satu halaman di sana. Pengaman di sini hanya CADANGAN: kalau Buku Kerja versi lama (belum mengirim
-  // tanda 'bkRiwayat'), tombol kembali di halaman pertama tidak langsung menutup aplikasi.
-  let bkUrus = false, cadanganAktif = false, keluarAt = 0;
-  window.addEventListener('message', function(e){ if (e && e.data && e.data.bkRiwayat) bkUrus = true; });
-  function pesan(t){
-    const d = document.createElement('div');
-    d.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2d2c;color:#fff;border-radius:11px;padding:11px 16px;font:600 14px Tajawal,TajawalLocal,Arial,sans-serif;z-index:9;max-width:88vw;text-align:center';
-    d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 2300);
+  // ===== Tombol kembali HP (2026-12-03) =====
+  // Riwayat tombol kembali dipegang DI SINI saja. Buku Kerja dan tiap web di dalamnya melapor:
+  // 'maju' (layar/lapisan baru dibuka karena diketuk) dan 'buang' (ditutup lewat tombol di layar).
+  // Tombol kembali HP -> 'mundur' dikirim ke web pemilik langkah terakhir. Langkah habis = keluar aplikasi.
+  // Langkah hanya ditambah saat pengguna mengetuk (langkah tanpa ketukan dilompati peramban HP).
+  const ST = [];            // pemilik tiap langkah, urut dari bawah
+  let diam = 0;             // jumlah mundur yang dibuat sendiri (bukan tombol kembali)
+  let tunda = null;         // 'buang' ditahan sebentar: kalau langsung disusul 'maju' dari web yang sama, langkahnya dipakai ulang
+  let tunggu = null;        // menunggu jawaban web yang disuruh mundur
+  function laksanaBuang(){
+    if (!tunda) return;
+    const x = tunda; tunda = null; clearTimeout(x.t);
+    let n = 0;
+    while (n < x.k && ST.length && ST[ST.length - 1] === x.src){ ST.pop(); n++; }
+    if (n){ diam++; history.go(-n); }
   }
-  app.addEventListener('load', function(){
-    setTimeout(function(){
-      if (bkUrus || cadanganAktif) return;
-      cadanganAktif = true;
-      history.replaceState({ akar: 1 }, ''); history.pushState({ bk: 1 }, '');
-      window.addEventListener('popstate', function(e){
-        if (bkUrus) return;
-        if (e.state && e.state.bk) return;
-        if (Date.now() - keluarAt < 2500){ history.back(); return; }
-        keluarAt = Date.now(); history.pushState({ bk: 1 }, ''); pesan('Tekan kembali sekali lagi untuk keluar');
-      });
-    }, 15000);
+  function mundurKe(){
+    const s = ST.pop();
+    if (!s) return;
+    try { s.postMessage({ bkj: 'mundur' }, '*'); } catch (e) {}
+    tunggu = { src: s, t: setTimeout(lewati, 900) };
+  }
+  function lewati(){            // web pemilik langkah sudah tidak ada / tidak bisa mundur: lanjut ke langkah berikutnya
+    tunggu = null;
+    if (!ST.length) return;
+    diam++; history.back();
+    mundurKe();
+  }
+  window.addEventListener('message', function(e){
+    const d = e.data, src = e.source;
+    if (!d || !d.bkj || !src) return;
+    if (d.bkj === 'cek'){ try { src.postMessage({ bkj: 'siap' }, '*'); } catch (x) {} return; }
+    if (d.bkj === 'halo'){       // Buku Kerja (baru) dimuat: langkah lama tidak berlaku lagi
+      laksanaBuang();
+      if (ST.length){ diam++; history.go(-ST.length); ST.length = 0; }
+      try { src.postMessage({ bkj: 'siap' }, '*'); } catch (x) {}
+      return;
+    }
+    if (d.bkj === 'maju'){
+      if (tunda && tunda.src === src){ tunda.k--; if (tunda.k <= 0){ clearTimeout(tunda.t); tunda = null; } return; }
+      laksanaBuang();
+      ST.push(src); history.pushState({ bkj: ST.length }, '');
+      return;
+    }
+    if (d.bkj === 'buang'){
+      if (tunda && tunda.src !== src) laksanaBuang();
+      if (!tunda) tunda = { src: src, k: 0, t: 0 };
+      tunda.k++; clearTimeout(tunda.t); tunda.t = setTimeout(laksanaBuang, 120);
+      return;
+    }
+    if ((d.bkj === 'oke' || d.bkj === 'lewat') && tunggu && tunggu.src === src){
+      clearTimeout(tunggu.t); tunggu = null;
+      if (d.bkj === 'lewat') lewati();
+    }
+  });
+  window.addEventListener('popstate', function(){
+    if (diam > 0){ diam--; return; }
+    if (tunda){ tunda.k = Math.max(0, tunda.k - 1); if (!tunda.k){ clearTimeout(tunda.t); tunda = null; } ST.pop(); return; }   // lapisan sudah ditutup di layar, langkahnya baru dibuang
+    mundurKe();
   });
 </script>
 </body>

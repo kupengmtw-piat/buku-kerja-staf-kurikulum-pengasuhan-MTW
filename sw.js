@@ -1,6 +1,6 @@
 // Service worker kecil: menyimpan "kulit" aplikasi (halaman pembuka & ikon) supaya bisa dipasang
 // dan tetap terbuka cepat. Isi Buku Kerja sendiri selalu diambil langsung dari Google (tidak di-cache).
-const CACHE = 'buku-kerja-v7';
+const CACHE = 'buku-kerja-v8';
 const KULIT = ['./', 'index.html', 'manifest.webmanifest', 'ikon-pengasuhan-192.png', 'ikon-pengasuhan-512.png', 'ikon-pengasuhan-180.png', 'ikon-pengasuhan-48.png', 'ikon-pengasuhan-maskable-512.png', 'tajawal-regular.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(KULIT)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
